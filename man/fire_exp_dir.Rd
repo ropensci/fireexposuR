@@ -19,8 +19,9 @@ fire_exp_dir(
 
 \item{value}{Spatvector of value as a point or simplified polygon}
 
-\item{t_lengths}{(Optional) A vector of three numeric values. The length of
-each transect starting from the value in meters. The default is
+\item{t_lengths}{(Optional) A vector of numeric values. The length of
+each transect segment starting from the value in meters. The number of
+elements defines the number of segments. The default is
 \code{c(5000, 5000, 5000)}.}
 
 \item{interval}{(Optional) Numeric. The degree interval at which to draw
@@ -63,7 +64,8 @@ for more information.
 The output line features will have the attribute 'viable'
 which can be used to visualize the pathways. Outputs can be visualized with
 \code{\link[=fire_exp_dir_plot]{fire_exp_dir_plot()}}, \code{\link[=fire_exp_dir_map]{fire_exp_dir_map()}}, or exported as a spatial
-feature.
+feature. Note that \code{\link[=fire_exp_dir_plot]{fire_exp_dir_plot()}}, \code{\link[=fire_exp_dir_map]{fire_exp_dir_map()}}, and
+\code{\link[=fire_exp_dir_multi]{fire_exp_dir_multi()}} currently assume three transect segments.
 \subsection{Spatial Reference}{
 
 The inputs for the exposure and value layer must have the same coordinate
@@ -121,7 +123,8 @@ resolution of the exposure raster may also be a factor in these decisions.
 
 The interval parameter defines how many transects are drawn. The default of
 \code{1} draws a transect at every whole degree from 1-360. This outputs a total
-of 1080 transects, 360 for each segment. Increasing the interval will
+of 360 transects for each segment (1080 transects with the default three
+segments). Increasing the interval will
 output less transects and process faster. When the interval is
 increased, the distance between the ends of the transects will also be
 increased. For example: the terminus of 15000 meter transects (the default)
@@ -133,8 +136,9 @@ not capture potential pathways between transects farther from the value.
 
 \subsection{Lengths}{
 
-The t_lengths parameter allows a custom distance to be defined for the three
-transect segments in meters. Lengths can be increased or decreased. The
+The \code{t_lengths} parameter allows custom distances to be defined for the
+transect segments in meters. The number of elements in \code{t_lengths} determines
+the number of segments. Lengths can be increased or decreased, and the
 segments can also be different lengths if desired.
 }
 

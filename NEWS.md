@@ -1,3 +1,8 @@
+# fireexposuR (development version)
+
+* `fire_exp_dir()` now supports a variable number of transect segments based
+on the length of `t_lengths` (#8).
+
 # fireexposuR 1.2.0 (September 29th, 2025)
 
 * Improvement of documentation and vignettes
