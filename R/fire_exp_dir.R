@@ -17,7 +17,8 @@
 #' The output line features will have the attribute 'viable'
 #' which can be used to visualize the pathways. Outputs can be visualized with
 #' [`fire_exp_dir_plot()`], [`fire_exp_dir_map()`], or exported as a spatial
-#' feature.
+#' feature. Note that [`fire_exp_dir_plot()`], [`fire_exp_dir_map()`], and
+#' [`fire_exp_dir_multi()`] currently assume three transect segments.
 #'
 #' ## Spatial Reference
 #'
@@ -71,7 +72,8 @@
 #' ### Interval
 #' The interval parameter defines how many transects are drawn. The default of
 #' `1` draws a transect at every whole degree from 1-360. This outputs a total
-#' of 1080 transects, 360 for each segment. Increasing the interval will
+#' of 360 transects for each segment (1080 transects with the default three
+#' segments). Increasing the interval will
 #' output less transects and process faster. When the interval is
 #' increased, the distance between the ends of the transects will also be
 #' increased. For example: the terminus of 15000 meter transects (the default)
@@ -81,8 +83,9 @@
 #' not capture potential pathways between transects farther from the value.
 #'
 #' ### Lengths
-#' The t_lengths parameter allows a custom distance to be defined for the three
-#' transect segments in meters. Lengths can be increased or decreased. The
+#' The `t_lengths` parameter allows custom distances to be defined for the
+#' transect segments in meters. The number of elements in `t_lengths` determines
+#' the number of segments. Lengths can be increased or decreased, and the
 #' segments can also be different lengths if desired.
 #'
 #' ## Adjusting the thresholds
@@ -119,8 +122,9 @@
 #'
 #' @param exposure SpatRaster (e.g. from [fire_exp()])
 #' @param value Spatvector of value as a point or simplified polygon
-#' @param t_lengths (Optional) A vector of three numeric values. The length of
-#'  each transect starting from the value in meters. The default is
+#' @param t_lengths (Optional) A vector of numeric values. The length of
+#'  each transect segment starting from the value in meters. The number of
+#'  elements defines the number of segments. The default is
 #'  `c(5000, 5000, 5000)`.
 #' @param interval (Optional) Numeric. The degree interval at which to draw
 #'  the transects for analysis. Can be one of 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8,
@@ -174,8 +178,11 @@ fire_exp_dir <- function(exposure, value,
                && round(terra::minmax(exposure)[2], 0) <= 1),
             "`value` must be a SpatVector object"
             = class(value) == "SpatVector",
-            "`t_lengths` must be a vector of three numeric values"
-            = class(t_lengths) == "numeric" && length(t_lengths) == 3,
+            "`t_lengths` must be a vector of numeric values"
+            = is.numeric(t_lengths) && is.null(dim(t_lengths)) &&
+              length(t_lengths) >= 1 && all(is.finite(t_lengths)),
+            "`t_lengths` values must be greater than 0"
+            = all(t_lengths > 0),
             "`interval` must be one of: 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, or 10"
             = interval %in% c(1, 2, 3, 4, 5, 6, 8, 10, 0.5, 0.25),
             "`thresh_exp` must be a numeric value between 0-1"
@@ -245,35 +252,29 @@ fire_exp_dir <- function(exposure, value,
     stop("value feature must be a point or polygon")
   }
 
-  seg1length <- t_lengths[1]
-  seg2length <- t_lengths[2]
-  seg3length <- t_lengths[3]
-
   # find end points for transects
-  linegeom <- linestart %>%
-    dplyr::mutate(x1 = geosphere::destPoint(cbind(.data$x0, .data$y0),
-                                            .data$deg, seg1length)[, 1]) %>%
-    dplyr::mutate(y1 = geosphere::destPoint(cbind(.data$x0, .data$y0),
-                                            .data$deg, seg1length)[, 2]) %>%
-    dplyr::mutate(seg1 = paste("LINESTRING(", .data$x0, " ", .data$y0, ", ",
-                               .data$x1, " ", .data$y1, ")", sep = "")) %>%
-    dplyr::mutate(x2 = geosphere::destPoint(cbind(.data$x1, .data$y1),
-                                            .data$deg, seg2length)[, 1]) %>%
-    dplyr::mutate(y2 = geosphere::destPoint(cbind(.data$x1, .data$y1),
-                                            .data$deg, seg2length)[, 2]) %>%
-    dplyr::mutate(seg2 = paste("LINESTRING(", .data$x1, " ", .data$y1, ", ",
-                               .data$x2, " ", .data$y2, ")", sep = "")) %>%
-    dplyr::mutate(x3 = geosphere::destPoint(cbind(.data$x2, .data$y2),
-                                            .data$deg, seg3length)[, 1]) %>%
-    dplyr::mutate(y3 = geosphere::destPoint(cbind(.data$x2, .data$y2),
-                                            .data$deg, seg3length)[, 2]) %>%
-    dplyr::mutate(seg3 = paste("LINESTRING(", .data$x2, " ", .data$y2, ", ",
-                               .data$x3, " ", .data$y3, ")", sep = ""))
+  seg_names <- paste0("seg", seq_along(t_lengths))
+  seg_list <- vector("list", length(t_lengths))
+  x_start <- linestart$x0
+  y_start <- linestart$y0
 
-  linegeomlong <- linegeom %>%
-    dplyr::select(c("deg", "seg1", "seg2", "seg3")) %>%
-    tidyr::pivot_longer(cols = c("seg1", "seg2", "seg3"),
-                        names_to = "seg", values_to = "wkt")
+  for (i in seq_along(t_lengths)) {
+    end_pts <- geosphere::destPoint(cbind(x_start, y_start),
+                                    linestart$deg, t_lengths[i])
+    x_end <- end_pts[, 1]
+    y_end <- end_pts[, 2]
+    seg_list[[i]] <- data.frame(
+      deg = linestart$deg,
+      seg = seg_names[i],
+      wkt = paste0("LINESTRING(", x_start, " ", y_start, ", ",
+                   x_end, " ", y_end, ")")
+    )
+    x_start <- x_end
+    y_start <- y_end
+  }
+
+  linegeomlong <- dplyr::bind_rows(seg_list) %>%
+    dplyr::arrange(.data$deg, factor(.data$seg, levels = seg_names))
 
   transects <- terra::vect(linegeomlong,
                            geom = "wkt",
@@ -317,6 +318,9 @@ fire_exp_dir <- function(exposure, value,
     transects2 <- transects %>%
       dplyr::mutate(viable = 0)
   }
+
+  vals <- terra::values(transects2)
+  transects2 <- transects2[order(vals$deg, match(vals$seg, seg_names)), ]
 
   if (table == TRUE) {
     return(as.data.frame(transects2))
